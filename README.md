@@ -42,7 +42,7 @@ irm https://raw.githubusercontent.com/Dloading666/agent-harness/main/install.ps1
 | 代码中不写入 API Key | Key 只从配置文件/环境变量读取，`harness.toml` 与 `.env` 已被 `.gitignore` 排除 | `.gitignore`、`harness.toml.example` |
 | 至少三个测试用例 | 45 个测试，脚本化假模型，不访问网络、不需要 Key | `tests/` |
 
-AI prompt 与自己解决的问题按题目要求单独记录在 `PROMPTS.md`，不在本 README 中展开。
+AI prompt 与自己解决的问题单独记录在 `PROMPTS.md`，不在本 README 中展开。架构设计思考见 [`DESIGN.md`](DESIGN.md)。
 
 ## 快速开始
 
@@ -227,5 +227,6 @@ harness/
   tools/          工具注册表与五个工具
 tests/            单元测试
 bin/harness       终端命令入口
-PROMPTS.md        AI prompt 与自己解决的问题记录（按题目要求单独成文）
+PROMPTS.md        AI prompt 与自己解决的问题记录
+DESIGN.md         架构设计思考（Context、Memory、Task、Runtime、架构对比）
 ```
