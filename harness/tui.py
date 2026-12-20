@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import time
+import unicodedata
 from contextlib import suppress
 from typing import Any
 
@@ -558,8 +559,14 @@ class ConversationApp(App[None]):
 
     def _finish_turn(self, answer: str, reason: str) -> None:
         self._flush_stream()
+        def _norm(value: str) -> str:
+            return "".join(_strip_emoji(value).split())
+
         already = any(
-            block.get("kind") == "assistant" and str(block.get("text") or "").strip() == answer.strip()
+            block.get("kind") == "assistant"
+            and _norm(str(block.get("text") or ""))
+            and (_norm(str(block.get("text") or "")) in _norm(answer)
+                 or _norm(answer) in _norm(str(block.get("text") or "")))
             for block in self.blocks[-4:]
         )
         if reason == "model_error":
@@ -903,9 +910,12 @@ class ConversationApp(App[None]):
 
 
 def _strip_emoji(text: str) -> str:
+    """去掉终端字体显示不了的 emoji/符号，避免出现菱形乱码。"""
     return "".join(
         ch for ch in text
-        if ord(ch) < 0x1F000 and ch not in "\uFE0F\u200D\u2600\u2601\u26C5\u26A1"
+        if ch in "°℃·—…✓○●❯└"
+        or unicodedata.category(ch) not in {"So", "Sk", "Cs", "Co"}
+        and ch not in "\uFE0F\u200D"
     )
 
 
