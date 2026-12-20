@@ -28,7 +28,21 @@ AI prompt 与自己解决的问题按题目要求单独记录在 `PROMPTS.md`，
 
 ## 快速开始
 
-需要 Python 3.11+。
+需要 Python 3.11+ 和 git。一行命令下载并安装（macOS / Linux）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Dloading666/agent-harness/main/install.sh | sh
+```
+
+脚本会把代码下载到 `~/.local/share/agent-harness`，建虚拟环境、装依赖，并把 `harness` 命令链到 `~/.local/bin`（需要它在 `PATH` 里）。再次运行同一行命令即可更新到最新版。
+
+装好后编辑配置文件 `~/.harness/config.toml`，把 `api_key` 填成你的密钥，然后在任意终端运行：
+
+```bash
+harness
+```
+
+想手动装也可以：
 
 ```bash
 git clone https://github.com/Dloading666/agent-harness.git
@@ -41,13 +55,7 @@ ln -sf "$PWD/bin/harness" ~/.local/bin/harness
 chmod +x bin/harness
 ```
 
-`~/.local/bin` 需要在 `PATH` 里。`bin/harness` 会解析软链找到项目根目录，所以用软链而不是复制。装好后在任意终端执行一行命令打开对话窗口：
-
-```bash
-harness
-```
-
-也可以不装命令，直接在项目目录运行 `.venv/bin/python -m harness`。
+`bin/harness` 会解析软链找到项目根目录，所以用软链而不是复制。也可以不装命令，直接在项目目录运行 `.venv/bin/python -m harness`。
 
 ## 使用
 
