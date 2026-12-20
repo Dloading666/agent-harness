@@ -42,7 +42,15 @@ irm https://raw.githubusercontent.com/Dloading666/agent-harness/main/install.ps1
 | 代码中不写入 API Key | Key 只从配置文件/环境变量读取，`harness.toml` 与 `.env` 已被 `.gitignore` 排除 | `.gitignore`、`harness.toml.example` |
 | 至少三个测试用例 | 45 个测试，脚本化假模型，不访问网络、不需要 Key | `tests/` |
 
-AI prompt 与自己解决的问题单独记录在 `PROMPTS.md`，不在本 README 中展开。架构设计思考见 [`DESIGN.md`](DESIGN.md)。
+AI prompt 与自己解决的问题单独记录在 `PROMPTS.md`，不在本 README 中展开。
+
+架构设计思考见 [`DESIGN.md`](DESIGN.md)，共五题，每个模块选一题：
+
+- 一、Context / Performance（模块一 · 第 2 题）：聊了 200 轮，上下文快满了怎么办
+- 二、Memory（模块二 · 第 1 题）：半个月后用户又问了以前问过的问题
+- 三、Task（模块三 · 第 1 题）：长程任务做着做着，模型把目标忘了
+- 四、Tool / Session Runtime（模块四 · 第 2 题）：正忙的时候用户又发消息，或者异步工具完成了
+- 五、Agent Runtime 架构对比（模块五 · 第 1 题）：Claude Code 的工具输出，和 OpenAI-compatible function calling 有什么不同
 
 ## 快速开始
 
