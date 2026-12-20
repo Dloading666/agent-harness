@@ -15,14 +15,14 @@ from typing import Any
 from rich.markup import escape
 from textual import work
 from textual.app import App, ComposeResult
-from textual.events import Resize
+from textual.events import Key, Resize
 from textual.containers import Center, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Input, OptionList, Static
 from textual.widgets.option_list import Option
 
 from harness.commands import apply_command, history_label, matching_commands
-from harness.runtime import AgentRuntime
+from harness.runtime import REASONING_LEVELS, AgentRuntime
 from harness.session import Session
 
 # 调色板：深蓝灰打底，亮蓝作强调色，助手标记用青蓝区分，
@@ -62,6 +62,16 @@ WELCOME_EXAMPLES = (
 )
 FOOTER_HINT = "Enter 发送   / 命令   点击工具行展开输出   Ctrl+O 展开/收起全部   Ctrl+C 退出"
 PROMPT_PLACEHOLDER = "输入任务，Enter 发送 · 输入 / 查看命令"
+
+
+class PromptInput(Input):
+    """命令菜单打开时，上下键选、Tab 补全、Enter 确认、Esc 关闭。"""
+
+    def on_key(self, event: Key) -> None:
+        app = self.app
+        if isinstance(app, ConversationApp) and app.menu_key(event.key):
+            event.prevent_default()
+            event.stop()
 
 
 class BlockView(Static):
@@ -396,6 +406,9 @@ class ConversationApp(App[None]):
         self._activity = ""
         self._frame = 0
         self._turn_started = 0.0
+        self._menu_mode = ""  # "" | "command" | "think"
+        self._menu_items: list[tuple[str, str]] = []
+        self._menu_index = 0
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="topbar"):
@@ -425,7 +438,7 @@ class ConversationApp(App[None]):
                 yield Static(self._effort_label(), id="effort")
                 yield Static(self._effort_gauge(), id="effort-gauge")
             yield Static("", id="hint")
-            yield Input(placeholder=PROMPT_PLACEHOLDER, id="prompt")
+            yield PromptInput(placeholder=PROMPT_PLACEHOLDER, id="prompt")
             with Horizontal(id="footer"):
                 yield Static(FOOTER_HINT, id="footer-hint")
 
@@ -652,22 +665,114 @@ class ConversationApp(App[None]):
             self.query_one("#elapsed", Static).update(_format_elapsed(elapsed))
 
     def _refresh_hint(self, typed: str = "") -> None:
-        hint = self.query_one("#hint", Static)
+        if typed.startswith("/think ") or typed == "/think":
+            prefix = typed.removeprefix("/think").strip()
+            levels = [lv for lv in REASONING_LEVELS if lv.startswith(prefix)]
+            if levels and typed != "/think":
+                self._menu_mode = "think"
+                self._menu_items = [
+                    (lv, f"思考强度 {EFFORT_LABELS[lv]}" + ("（当前）" if lv == self.runtime.settings.reasoning_effort else ""))
+                    for lv in levels
+                ]
+                self._menu_index = min(self._menu_index, len(levels) - 1)
+                self._paint_menu()
+                return
         if typed.startswith("/") and " " not in typed:
             hints = matching_commands(typed)
             if hints:
-                lines = []
-                for index, (name, desc) in enumerate(hints[:6]):
-                    marker = f"[{ACCENT}]❯[/{ACCENT}]" if index == 0 else " "
-                    lines.append(
-                        f"{marker} [{ACCENT}]{escape(name):<12}[/{ACCENT}]"
-                        f"[{MUTED}]{escape(desc)}[/{MUTED}]"
-                    )
-                hint.display = True
-                hint.update("\n".join(lines))
+                if self._menu_mode != "command" or [name for name, _ in self._menu_items] != [name for name, _ in hints]:
+                    self._menu_index = 0
+                self._menu_mode = "command"
+                self._menu_items = list(hints)
+                self._paint_menu()
                 return
+        self._close_menu()
+
+    def _paint_menu(self) -> None:
+        hint = self.query_one("#hint", Static)
+        lines = []
+        for index, (name, desc) in enumerate(self._menu_items[:8]):
+            selected = index == self._menu_index
+            marker = f"[{ACCENT}]❯[/{ACCENT}]" if selected else " "
+            style = ACCENT if selected else MUTED
+            label = name if self._menu_mode == "command" else f"{name}（{EFFORT_LABELS[name]}）"
+            lines.append(
+                f"{marker} [{style}]{escape(label):<16}[/{style}]"
+                f"[{MUTED}]{escape(desc)}[/{MUTED}]"
+            )
+        lines.append(f"  [{FAINT}]↑↓ 选择 · Tab 补全 · Enter 确认 · Esc 关闭[/{FAINT}]")
+        hint.display = True
+        hint.update("\n".join(lines))
+
+    def _close_menu(self) -> None:
+        self._menu_mode = ""
+        self._menu_items = []
+        self._menu_index = 0
+        hint = self.query_one("#hint", Static)
         hint.display = False
         hint.update("")
+
+    def menu_key(self, key: str) -> bool:
+        if not self._menu_mode or not self._menu_items:
+            return False
+        if key in {"up", "down"}:
+            step = -1 if key == "up" else 1
+            self._menu_index = (self._menu_index + step) % len(self._menu_items)
+            self._paint_menu()
+            return True
+        if key == "escape":
+            self._close_menu()
+            return True
+        if key == "tab":
+            self._complete_menu()
+            return True
+        if key == "enter":
+            return self._confirm_menu()
+        return False
+
+    def _complete_menu(self) -> None:
+        name = self._menu_items[self._menu_index][0]
+        prompt = self.query_one("#prompt", Input)
+        if self._menu_mode == "think":
+            prompt.value = f"/think {name}"
+        elif name == "/think":
+            prompt.value = "/think "
+            self._open_think_menu()
+            return
+        else:
+            prompt.value = name
+        prompt.cursor_position = len(prompt.value)
+
+    def _confirm_menu(self) -> bool:
+        name = self._menu_items[self._menu_index][0]
+        prompt = self.query_one("#prompt", Input)
+        if self._menu_mode == "think":
+            prompt.value = ""
+            self._close_menu()
+            self._handle_command(f"/think {name}")
+            return True
+        if name == "/think":
+            prompt.value = "/think "
+            prompt.cursor_position = len(prompt.value)
+            self._open_think_menu()
+            return True
+        typed = prompt.value.strip()
+        if typed == name:
+            return False  # 已输入完整命令，交给正常提交
+        prompt.value = ""
+        self._close_menu()
+        self._handle_command(name)
+        return True
+
+    def _open_think_menu(self) -> None:
+        self._menu_mode = "think"
+        current = self.runtime.settings.reasoning_effort
+        self._menu_items = [
+            (lv, f"思考强度 {EFFORT_LABELS[lv]}" + ("（当前）" if lv == current else ""))
+            for lv in REASONING_LEVELS
+        ]
+        self._menu_index = REASONING_LEVELS.index(current) if current in REASONING_LEVELS else 0
+        self._paint_menu()
 
     def _render(self) -> None:
         empty = not self.blocks
