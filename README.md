@@ -40,11 +40,11 @@ irm https://raw.githubusercontent.com/Dloading666/agent-harness/main/install.ps1
 | 流式输出推理与工具过程 | runtime 发事件，界面实时显示思考、工具调用、重试与最终答复 | `harness/events.py` |
 | 可配置并切换 LLM（OpenAI-compatible） | `harness.toml` 配置协议、地址、模型名；支持 `responses` 与 `chat_completions` | `harness/config.py`、`harness/llm.py` |
 | 代码中不写入 API Key | Key 只从配置文件/环境变量读取，`harness.toml` 与 `.env` 已被 `.gitignore` 排除 | `.gitignore`、`harness.toml.example` |
-| 至少三个测试用例 | 45 个测试，脚本化假模型，不访问网络、不需要 Key | `tests/` |
+| 至少三个测试用例 | 47 个测试，脚本化假模型，不访问网络、不需要 Key | `tests/` |
 
 AI prompt 与自己解决的问题单独记录在 `PROMPTS.md`，不在本 README 中展开。
 
-架构设计思考见 [`DESIGN.md`](DESIGN.md)，共五题，每个模块选一题：
+架构设计思考见 [`架构设计题.md`](架构设计题.md)，共五题，每个模块选一题：
 
 - 一、Context / Performance（模块一 · 第 2 题）：聊了 200 轮，上下文快满了怎么办
 - 二、Memory（模块二 · 第 1 题）：半个月后用户又问了以前问过的问题
@@ -214,7 +214,7 @@ timeout = 120
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-共 45 个测试，使用脚本化的假模型，不访问网络，也不需要 API Key。覆盖：直接回答与工具回填、工具失败重试与耗尽、联网搜索解析与通道回退、最大步数、非法工具参数、窗口与多用户隔离、session 持久化、token 估算与按预算压缩、命令、配置解析、TUI 渲染与历史弹窗。
+共 47 个测试，使用脚本化的假模型，不访问网络，也不需要 API Key。覆盖：直接回答与工具回填、工具失败重试与耗尽、联网搜索解析与通道回退、最大步数、非法工具参数、窗口与多用户隔离、session 持久化、token 估算与按预算压缩、命令、配置解析、TUI 渲染、任务清单与历史弹窗、天气结果解析。
 
 ## 目录结构
 
@@ -236,5 +236,5 @@ harness/
 tests/            单元测试
 bin/harness       终端命令入口
 PROMPTS.md        AI prompt 与自己解决的问题记录
-DESIGN.md         架构设计思考（Context、Memory、Task、Runtime、架构对比）
+架构设计题.md      架构设计思考（Context、Memory、Task、Runtime、架构对比）
 ```
