@@ -1,0 +1,24 @@
+# 复制为 harness.toml 后填写。harness.toml 含有密钥，已被 .gitignore 排除，不要提交到 Git。
+
+[model]
+# 在这里填写你的 API key
+api_key = ""
+# responses 或 chat_completions（OpenAI-compatible）
+protocol = "responses"
+# 服务地址，不要带 /responses 或 /chat/completions
+base_url = "https://api.deepseek.com"
+# 模型名字
+name = "deepseek-flash"
+# none / low / high / max
+reasoning = "high"
+
+[runtime]
+# 单轮最多工具循环次数
+max_steps = 8
+# 联网类工具失败后的重试次数（指数退避）
+tool_retries = 2
+# 上下文 token 预算（估算），超限自动压缩
+max_context_tokens = 24000
+# 多用户隔离的用户 id，也可用 harness --user 覆盖
+user_id = "local"
+timeout = 120

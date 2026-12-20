@@ -1,0 +1,15 @@
+# 密钥与本地配置，绝不提交
+harness.toml
+.env
+
+# 运行数据（会话、trace、偏好）
+.harness/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+.DS_Store

@@ -1,0 +1,8 @@
+#!/bin/zsh
+set -euo pipefail
+# ${0:A} 会解析符号链接，所以把本文件软链到 ~/.local/bin 后也能找到项目根目录
+ROOT="$(cd "$(dirname "${0:A}")/.." && pwd)"
+if [[ -x "$ROOT/.venv/bin/harness" ]]; then
+  exec "$ROOT/.venv/bin/harness" "$@"
+fi
+exec "$ROOT/.venv/bin/python" -m harness "$@"
