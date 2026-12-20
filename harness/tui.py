@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import difflib
 import re
 import time
 import unicodedata
@@ -488,7 +489,11 @@ class ConversationApp(App[None]):
         kind = event.get("type")
         if kind == "harness.thought":
             text = str(event.get("text") or "").strip()
-            if text and not (self.blocks and self.blocks[-1].get("kind") == "reasoning"):
+            if text and not any(
+                block.get("kind") == "reasoning"
+                and "".join(str(block.get("text") or "").split()) == "".join(text.split())
+                for block in self.blocks[-6:]
+            ):
                 self._flush_stream()
                 self.blocks.append({"kind": "reasoning", "text": text, "live": False})
                 self._render()
@@ -531,8 +536,12 @@ class ConversationApp(App[None]):
             return
         if kind == "harness.tool_start":
             self._flush_stream()
-            if self.blocks and self.blocks[-1].get("kind") == "assistant":
-                self.blocks[-1]["kind"] = "preamble"
+            for block in reversed(self.blocks):
+                if block.get("kind") == "reasoning":
+                    continue
+                if block.get("kind") == "assistant":
+                    block["kind"] = "preamble"
+                break
             self.blocks.append(
                 {
                     "kind": "tool",
@@ -562,13 +571,19 @@ class ConversationApp(App[None]):
         def _norm(value: str) -> str:
             return "".join(_strip_emoji(value).split())
 
-        already = any(
-            block.get("kind") == "assistant"
-            and _norm(str(block.get("text") or ""))
-            and (_norm(str(block.get("text") or "")) in _norm(answer)
-                 or _norm(answer) in _norm(str(block.get("text") or "")))
-            for block in self.blocks[-4:]
-        )
+        streamed = None
+        for block in reversed(self.blocks[-6:]):
+            if block.get("kind") == "assistant" and _norm(str(block.get("text") or "")):
+                streamed = block
+                break
+        already = False
+        if streamed is not None and answer.strip():
+            ratio = difflib.SequenceMatcher(
+                None, _norm(str(streamed.get("text") or "")), _norm(answer)
+            ).ratio()
+            already = ratio > 0.85
+            if already:
+                streamed["text"] = answer
         if reason == "model_error":
             self.blocks.append({"kind": "error", "text": answer})
         elif answer and not already:
