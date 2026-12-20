@@ -4,6 +4,16 @@
 
 默认模型是 `deepseek-flash`，默认协议是 DeepSeek 的 [Responses API](https://api-docs.deepseek.com/zh-cn/guides/responses_api/)；也可以切换到 OpenAI-compatible 的 `chat_completions` 协议，换任意兼容的模型与服务地址。
 
+## 安装
+
+一行命令下载并安装（macOS / Linux，需要 Python 3.11+ 和 git）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Dloading666/agent-harness/main/install.sh | sh
+```
+
+装好后编辑 `~/.harness/config.toml` 填入你的 API Key，然后运行 `harness` 即可。细节见下面「快速开始」。
+
 ## 题目要求对照
 
 | 要求 | 实现 | 代码位置 |
