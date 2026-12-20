@@ -450,11 +450,28 @@ class ConversationApp(App[None]):
 
     def _handle_event(self, event: dict[str, Any]) -> None:
         kind = event.get("type")
+        if kind == "harness.thought":
+            text = str(event.get("text") or "").strip()
+            if text and not (self.blocks and self.blocks[-1].get("kind") == "reasoning"):
+                self._flush_stream()
+                self.blocks.append({"kind": "reasoning", "text": text, "live": False})
+                self._render()
+            return
         if kind == "harness.status":
             if str(event.get("phase") or "") in {"thinking", "narrating"}:
                 self._set_status(str(event.get("text") or "正在思考"))
             return
         if kind == "response.reasoning_text.delta":
+            delta = str(event.get("delta") or "")
+            if delta:
+                if self._stream_kind != "reasoning":
+                    self._flush_stream()
+                    self._stream_kind = "reasoning"
+                    self._stream_text = ""
+                    self.blocks.append({"kind": "reasoning", "text": "", "live": True})
+                self._stream_text += delta
+                self.blocks[-1]["text"] = self._stream_text
+                self._render()
             self._set_status("正在思考")
             return
         if kind == "response.output_text.delta":
@@ -478,6 +495,8 @@ class ConversationApp(App[None]):
             return
         if kind == "harness.tool_start":
             self._flush_stream()
+            if self.blocks and self.blocks[-1].get("kind") == "assistant":
+                self.blocks[-1]["kind"] = "preamble"
             self.blocks.append(
                 {
                     "kind": "tool",
@@ -650,13 +669,23 @@ class ConversationApp(App[None]):
         if kind == "user":
             body = _indent(escape(text.strip()), "  ")
             return f"[{ACCENT}]❯[/{ACCENT}] [bold]{body}[/bold]"
+        if kind == "preamble":
+            body = _indent(escape(_strip_emoji(text.strip())), "  ")
+            return f"[{FAINT}]•[/{FAINT}] [{MUTED}]{body}[/{MUTED}]"
+        if kind == "reasoning":
+            lines = [line.strip() for line in _strip_emoji(text).splitlines() if line.strip()]
+            shown = lines[-3:] if block.get("live") else lines[:3]
+            body = "\n".join(f"  [{FAINT} italic]{escape(line)}[/{FAINT} italic]" for line in shown)
+            if len(lines) > 3:
+                body += f"\n  [{FAINT}]…[/{FAINT}]"
+            return body
         if kind == "assistant":
-            body = _indent(_render_markdown(text.strip()), "   ")
+            body = _indent(_render_markdown(_strip_emoji(text.strip())), "  ")
             cursor = ""
             if block.get("live"):
                 blink = "▍" if self._frame % 2 == 0 else " "
                 cursor = f" [{ACCENT}]{blink}[/{ACCENT}]"
-            return f"[{TOOL}]●[/{TOOL}]  {body}{cursor}"
+            return f"{body}{cursor}"
         if kind == "tool":
             return self._render_tool(block)
         if kind == "error":
@@ -681,10 +710,13 @@ class ConversationApp(App[None]):
         if not result:
             return head
         color = RED if failed else FAINT
+        if name == "todo" and not failed:
+            result = result.splitlines()[0] if result else result
+        max_lines = 3 if failed else (2 if name in {"web_search", "search"} else 1)
         body = "\n".join(
             f"    [{color}]└ {escape(line)}[/{color}]" if i == 0
             else f"      [{color}]{escape(line)}[/{color}]"
-            for i, line in enumerate(_truncate_result(result))
+            for i, line in enumerate(_truncate_result(result, max_lines=max_lines, max_chars=110))
         )
         return f"{head}\n{body}"
 
@@ -714,6 +746,13 @@ class ConversationApp(App[None]):
         panel.display = bool(todos)
         if todos:
             self.query_one("#todo-list", Static).update(_render_todo_list(todos))
+
+
+def _strip_emoji(text: str) -> str:
+    return "".join(
+        ch for ch in text
+        if ord(ch) < 0x1F000 and ch not in "\uFE0F\u200D\u2600\u2601\u26C5\u26A1"
+    )
 
 
 def _render_todo_list(todos: list[dict[str, Any]], max_items: int = 8) -> str:

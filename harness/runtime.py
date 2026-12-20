@@ -158,6 +158,7 @@ class AgentRuntime:
             parsed = parse_output(response.output)
             for thought in parsed.thoughts:
                 trace.write("thought", session_id=session.session_id, step=step_index, text=thought)
+                _emit(on_event, {"type": "harness.thought", "text": thought})
             for item in parsed.input_items:
                 session.append(item)
 
