@@ -1,38 +1,82 @@
 from __future__ import annotations
 
+import json
+import urllib.parse
+import urllib.request
+
 from harness.tools.registry import ToolContext, ToolSpec, object_schema
 
-_FORECAST = {
-    "杭州": "多云，18°C 到 24°C，傍晚会有小雨。",
-    "hangzhou": "Cloudy, 18°C to 24°C, light rain in the evening.",
-    "厦门": "晴，22°C 到 28°C，东南风 3 级。",
-    "xiamen": "Sunny, 22°C to 28°C.",
-    "广州": "阴，20°C 到 26°C，湿度偏高。",
-    "guangzhou": "Overcast, 20°C to 26°C.",
-    "北京": "晴，6°C 到 15°C，昼夜温差大。",
-    "beijing": "Sunny, 6°C to 15°C.",
-    "上海": "小雨，16°C 到 21°C。",
-    "shanghai": "Light rain, 16°C to 21°C.",
+# 真实天气：wttr.in 的 JSON 接口，不需要 API Key，中文地名也能定位。
+# 失败时抛异常，交给 registry 的重试机制处理。
+_USER_AGENT = "harness-cli/0.1 (+https://github.com/Dloading666/agent-harness)"
+_TIMEOUT_SECONDS = 15
+
+# wttr.in 的 weatherCode 到中文描述（常用码）
+_DESCRIPTIONS = {
+    "113": "晴", "116": "多云", "119": "阴", "122": "阴天", "143": "雾",
+    "176": "局部有雨", "179": "局部有雪", "182": "局部雨夹雪",
+    "185": "局部冻毛毛雨", "200": "雷阵雨", "227": "飘雪", "230": "暴雪",
+    "248": "雾", "260": "冻雾", "263": "毛毛雨", "266": "毛毛雨",
+    "281": "冻毛毛雨", "284": "冻毛毛雨", "293": "小雨", "296": "小雨",
+    "299": "中雨", "302": "中雨", "305": "大雨", "308": "大雨",
+    "311": "冻雨", "314": "冻雨", "317": "雨夹雪", "320": "小雪",
+    "323": "局部小雪", "326": "小雪", "329": "中雪", "332": "中雪",
+    "335": "大雪", "338": "大雪", "350": "冰粒", "353": "阵雨",
+    "356": "阵雨", "359": "暴雨", "362": "雨夹雪阵雨", "365": "雨夹雪阵雨",
+    "368": "阵雪", "371": "阵雪", "374": "冰粒阵雨", "377": "冰粒阵雨",
+    "386": "雷阵雨", "389": "雷阵雨", "392": "雷阵雪", "395": "雷阵雪",
+}
+
+_WIND_DIRECTIONS = {
+    "N": "北风", "NNE": "东北偏北风", "NE": "东北风", "ENE": "东北偏东风",
+    "E": "东风", "ESE": "东南偏东风", "SE": "东南风", "SSE": "东南偏南风",
+    "S": "南风", "SSW": "西南偏南风", "SW": "西南风", "WSW": "西南偏西风",
+    "W": "西风", "WNW": "西北偏西风", "NW": "西北风", "NNW": "西北偏北风",
 }
 
 
+def _describe(code: str) -> str:
+    return _DESCRIPTIONS.get(str(code), "天气情况未知")
+
+
+def parse_weather(payload: dict, city: str) -> str:
+    current = (payload.get("current_condition") or [{}])[0]
+    today = (payload.get("weather") or [{}])[0]
+    if not current:
+        raise RuntimeError(f"没有查到 {city} 的天气数据")
+    parts = [
+        f"{city}：{_describe(current.get('weatherCode', ''))}，"
+        f"当前 {current.get('temp_C')}°C（体感 {current.get('FeelsLikeC')}°C）"
+    ]
+    if today.get("mintempC") and today.get("maxtempC"):
+        parts.append(f"今日 {today['mintempC']}°C 到 {today['maxtempC']}°C")
+    wind = _WIND_DIRECTIONS.get(str(current.get("winddir16Point") or ""), "")
+    if wind and current.get("windspeedKmph"):
+        parts.append(f"{wind} {current['windspeedKmph']} km/h")
+    if current.get("humidity"):
+        parts.append(f"湿度 {current['humidity']}%")
+    return "，".join(parts) + "。"
+
+
 def weather(arguments: dict, _context: ToolContext) -> str:
-    city = str(arguments["city"]).strip()
-    forecast = _FORECAST.get(city) or _FORECAST.get(city.lower())
-    if forecast is None:
-        known = "、".join(sorted({key for key in _FORECAST if not key.isascii()}))
-        return f"没有 {city} 的天气数据。当前 mock 支持: {known}。"
-    return f"{city}: {forecast}"
+    city = str(arguments.get("city") or "").strip()
+    if not city:
+        return "城市名不能为空"
+    url = f"https://wttr.in/{urllib.parse.quote(city)}?format=j1&lang=zh"
+    request = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
+    with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
+        payload = json.loads(response.read().decode("utf-8", errors="replace"))
+    return parse_weather(payload, city)
 
 
 def weather_tool() -> ToolSpec:
     return ToolSpec(
         name="weather",
-        description="查询城市天气。数据是内置 mock，不访问外部天气服务。",
+        description="联网查询城市的实时天气和今日温度范围。city 可以写中文地名，例如 厦门、漳州东山。",
         parameters=object_schema(
-            {"city": {"type": "string", "description": "城市名，例如 杭州"}},
+            {"city": {"type": "string", "description": "城市或地名，例如 杭州"}},
             ["city"],
         ),
-        retryable=False,
+        retryable=True,
         handler=weather,
     )

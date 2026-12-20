@@ -190,6 +190,21 @@ class ConversationApp(App[None]):
         height: 1;
         color: {FAINT};
     }}
+    #todo-panel {{
+        width: 1fr;
+        max-width: 112;
+        height: auto;
+        padding: 1 2 0 2;
+        background: {BG};
+    }}
+    #todo-list {{
+        width: 1fr;
+        height: auto;
+        padding: 0 1;
+        background: {SURFACE};
+        border: round {BORDER};
+        color: {TEXT};
+    }}
     #scroll {{
         width: 1fr;
         max-width: 112;
@@ -344,12 +359,6 @@ class ConversationApp(App[None]):
         color: {FAINT};
         background: {BG};
     }}
-    #todos-label {{
-        width: auto;
-        height: 1;
-        color: {FAINT};
-        background: {BG};
-    }}
     """
 
     BINDINGS = [("ctrl+c", "quit", "退出")]
@@ -370,6 +379,8 @@ class ConversationApp(App[None]):
         with Horizontal(id="topbar"):
             yield Static("◆ harness · 命令行 Agent", id="brand")
             yield Static(self._session_label(), id="session-label")
+        with Vertical(id="todo-panel"):
+            yield Static("", id="todo-list")
         with VerticalScroll(id="scroll"):
             with Center(id="welcome"):
                 with Vertical(id="welcome-card"):
@@ -395,11 +406,11 @@ class ConversationApp(App[None]):
             yield Input(placeholder=PROMPT_PLACEHOLDER, id="prompt")
             with Horizontal(id="footer"):
                 yield Static(FOOTER_HINT, id="footer-hint")
-                yield Static(self._todos_label(), id="todos-label")
 
     def on_mount(self) -> None:
         self.query_one("#activity").display = False
         self.query_one("#hint").display = False
+        self._refresh_todos()
         self._restore_history()
         self.query_one("#prompt", Input).focus()
         self.set_interval(0.1, self._tick_activity)
@@ -488,6 +499,7 @@ class ConversationApp(App[None]):
                     block["result"] = str(event.get("result") or "")
                     break
             self._set_status("正在思考")
+            self._refresh_todos()
             self._render()
 
     def _finish_turn(self, answer: str, reason: str) -> None:
@@ -681,7 +693,7 @@ class ConversationApp(App[None]):
         self.query_one("#effort", Static).update(self._effort_label())
         self.query_one("#effort-gauge", Static).update(self._effort_gauge())
         self.query_one("#session-label", Static).update(self._session_label())
-        self.query_one("#todos-label", Static).update(self._todos_label())
+        self._refresh_todos()
 
     def _model_label(self) -> str:
         return self.runtime.settings.model
@@ -696,9 +708,26 @@ class ConversationApp(App[None]):
     def _session_label(self) -> str:
         return f"会话 {self.session.session_id}"
 
-    def _todos_label(self) -> str:
-        open_todos = sum(1 for item in self.session.todos if not item.get("done"))
-        return f"待办 {open_todos}" if open_todos else ""
+    def _refresh_todos(self) -> None:
+        panel = self.query_one("#todo-panel")
+        todos = self.session.todos
+        panel.display = bool(todos)
+        if todos:
+            self.query_one("#todo-list", Static).update(_render_todo_list(todos))
+
+
+def _render_todo_list(todos: list[dict[str, Any]], max_items: int = 8) -> str:
+    done = sum(1 for item in todos if item.get("done"))
+    lines = [f"[bold]任务清单[/bold]  [{FAINT}]{done}/{len(todos)} 已完成[/{FAINT}]"]
+    for index, item in enumerate(todos[:max_items], start=1):
+        text = escape(str(item.get("text") or ""))
+        if item.get("done"):
+            lines.append(f"[{GREEN}]✓[/{GREEN}] [{FAINT}]{index}.[/{FAINT}] [{FAINT} strike]{text}[/{FAINT} strike]")
+        else:
+            lines.append(f"[{FAINT}]○[/{FAINT}] [{MUTED}]{index}.[/{MUTED}] {text}")
+    if len(todos) > max_items:
+        lines.append(f"[{FAINT}]… 还有 {len(todos) - max_items} 项，/todos 查看全部[/{FAINT}]")
+    return "\n".join(lines)
 
 
 def _tool_fallback(name: str, arguments: Any) -> str:

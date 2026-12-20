@@ -188,3 +188,42 @@ class MultiUserTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TodoPanelAndWeatherTests(unittest.TestCase):
+    def test_todo_list_numbers_and_checks_done_items(self) -> None:
+        from harness.tui import _render_todo_list
+
+        rendered = _render_todo_list(
+            [
+                {"id": 1, "text": "查天气", "done": True},
+                {"id": 2, "text": "带伞", "done": False},
+            ]
+        )
+        self.assertIn("任务清单", rendered)
+        self.assertIn("1/2 已完成", rendered)
+        self.assertIn("✓", rendered)
+        self.assertIn("○", rendered)
+        self.assertIn("查天气", rendered)
+        self.assertIn("带伞", rendered)
+
+    def test_parse_weather_to_chinese(self) -> None:
+        from harness.tools.weather import parse_weather
+
+        payload = {
+            "current_condition": [
+                {
+                    "temp_C": "12",
+                    "FeelsLikeC": "10",
+                    "weatherCode": "116",
+                    "winddir16Point": "NNW",
+                    "windspeedKmph": "9",
+                    "humidity": "63",
+                }
+            ],
+            "weather": [{"mintempC": "6", "maxtempC": "13"}],
+        }
+        text = parse_weather(payload, "漳州东山")
+        self.assertIn("漳州东山：多云", text)
+        self.assertIn("当前 12°C", text)
+        self.assertIn("今日 6°C 到 13°C", text)

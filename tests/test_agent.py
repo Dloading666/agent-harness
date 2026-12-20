@@ -144,14 +144,14 @@ class RuntimeTests(unittest.TestCase):
 
     def test_tool_result_is_fed_back_before_the_final_answer(self) -> None:
         root = Path(tempfile.mkdtemp())
-        client = FakeClient(_tool_then_answer("weather", {"city": "杭州"}, "杭州今晚有小雨。"))
+        client = FakeClient(_tool_then_answer("calculator", {"expression": "1+2"}, "结果是 3。"))
         runtime = AgentRuntime(_settings(root), client=client)
-        result = runtime.run(runtime.open_session("window-1"), "杭州天气怎么样")
-        self.assertEqual(result.answer, "杭州今晚有小雨。")
+        result = runtime.run(runtime.open_session("window-1"), "算一下 1+2")
+        self.assertEqual(result.answer, "结果是 3。")
         second_input = client.calls[1]["input_items"]
         self.assertTrue(any(item.get("type") == "reasoning" for item in second_input))
         self.assertTrue(any(item.get("type") == "function_call_output" for item in second_input))
-        self.assertIn("小雨", next(item["output"] for item in second_input if item.get("type") == "function_call_output"))
+        self.assertIn("3", next(item["output"] for item in second_input if item.get("type") == "function_call_output"))
 
     def test_two_windows_do_not_share_todos(self) -> None:
         root = Path(tempfile.mkdtemp())
