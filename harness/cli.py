@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import argparse
 import os
-import select
 import sys
-import termios
-import tty
 import unicodedata
+
+try:
+    import select
+    import termios
+    import tty
+except ImportError:  # Windows 没有 termios/tty，历史选择改走 msvcrt
+    select = termios = tty = None  # type: ignore[assignment]
 from datetime import datetime
 from pathlib import Path
 
@@ -28,6 +32,8 @@ class _Style:
                 and "NO_COLOR" not in os.environ
                 and os.environ.get("TERM") != "dumb"
             )
+            if enabled and sys.platform == "win32":
+                os.system("")  # 让 Windows 控制台处理 ANSI 转义序列
         self.enabled = enabled
 
     def _wrap(self, code: str, text: str) -> str:
@@ -220,6 +226,8 @@ def _pick_history(rows: list[dict]) -> str | None:
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print(format_history_lines(rows))
         return None
+    if termios is None:  # Windows
+        return _pick_history_windows(rows)
     index = 0
     fd = sys.stdin.fileno()
     previous = termios.tcgetattr(fd)
@@ -249,6 +257,36 @@ def _pick_history(rows: list[dict]) -> str | None:
         sys.stdout.write("\x1b[?25h")
         sys.stdout.flush()
         termios.tcsetattr(fd, termios.TCSADRAIN, previous)
+
+
+def _pick_history_windows(rows: list[dict]) -> str | None:
+    import msvcrt
+
+    index = 0
+    sys.stdout.write("\x1b[?25l")
+    try:
+        _draw_history_box(rows, index, redraw=False)
+        while True:
+            key = msvcrt.getwch()
+            if key in {"\x00", "\xe0"}:  # 方向键前导符
+                code = msvcrt.getwch()
+                if code == "H":  # ↑
+                    index = (index - 1) % len(rows)
+                elif code == "P":  # ↓
+                    index = (index + 1) % len(rows)
+                else:
+                    continue
+            elif key in {"\r", "\n"}:
+                return str(rows[index]["session_id"])
+            elif key in {"q", "\x1b", "\x03"}:
+                return None
+            else:
+                continue
+            _draw_history_box(rows, index, redraw=True)
+    finally:
+        _clear_history_box(len(rows))
+        sys.stdout.write("\x1b[?25h")
+        sys.stdout.flush()
 
 
 def format_history_lines(rows: list[dict]) -> str:

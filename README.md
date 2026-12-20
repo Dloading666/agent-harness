@@ -6,13 +6,21 @@
 
 ## 安装
 
-一行命令下载并安装（macOS / Linux，需要 Python 3.11+ 和 git）：
+一行命令下载并安装（需要 Python 3.11+ 和 git）。
+
+macOS / Linux：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Dloading666/agent-harness/main/install.sh | sh
 ```
 
-装好后编辑 `~/.harness/config.toml` 填入你的 API Key，然后运行 `harness` 即可。细节见下面「快速开始」。
+Windows（PowerShell）：
+
+```powershell
+irm https://raw.githubusercontent.com/Dloading666/agent-harness/main/install.ps1 | iex
+```
+
+装好后编辑 `~/.harness/config.toml`（Windows 是 `%USERPROFILE%\.harness\config.toml`）填入你的 API Key，然后运行 `harness` 即可。细节见下面「快速开始」。
 
 ## 题目要求对照
 
@@ -38,13 +46,21 @@ AI prompt 与自己解决的问题按题目要求单独记录在 `PROMPTS.md`，
 
 ## 快速开始
 
-需要 Python 3.11+ 和 git。一行命令下载并安装（macOS / Linux）：
+需要 Python 3.11+ 和 git。一行命令下载并安装。
+
+macOS / Linux：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Dloading666/agent-harness/main/install.sh | sh
 ```
 
-脚本会把代码下载到 `~/.local/share/agent-harness`，建虚拟环境、装依赖，并把 `harness` 命令链到 `~/.local/bin`（需要它在 `PATH` 里）。再次运行同一行命令即可更新到最新版。
+Windows（PowerShell）：
+
+```powershell
+irm https://raw.githubusercontent.com/Dloading666/agent-harness/main/install.ps1 | iex
+```
+
+脚本会把代码下载到 `~/.local/share/agent-harness`（Windows 是 `%LOCALAPPDATA%\agent-harness`），建虚拟环境、装依赖，并把 `harness` 命令放进 `~/.local/bin` 并确保它在 `PATH` 里。再次运行同一行命令即可更新到最新版。
 
 装好后编辑配置文件 `~/.harness/config.toml`，把 `api_key` 填成你的密钥，然后在任意终端运行：
 
