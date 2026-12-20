@@ -60,8 +60,21 @@ WELCOME_EXAMPLES = (
     f"[{ACCENT}]❯[/{ACCENT}] [{MUTED}]算一下 (128 + 64) * 3，再检索一下相关资料[/{MUTED}]\n"
     f"[{ACCENT}]❯[/{ACCENT}] [{MUTED}]读一下 README，告诉我这个项目怎么运行[/{MUTED}]"
 )
-FOOTER_HINT = "Enter 发送   / 命令   /resume 历史对话   Ctrl+C 退出"
+FOOTER_HINT = "Enter 发送   / 命令   点击工具行展开输出   Ctrl+O 展开/收起全部   Ctrl+C 退出"
 PROMPT_PLACEHOLDER = "输入任务，Enter 发送 · 输入 / 查看命令"
+
+
+class BlockView(Static):
+    """对话流里的一块；工具块点击可展开/收起输出。"""
+
+    def __init__(self, markup: str, block_index: int, clickable: bool) -> None:
+        super().__init__(markup, classes="block tool-block" if clickable else "block")
+        self.block_index = block_index
+        self.clickable = clickable
+
+    def on_click(self) -> None:
+        if self.clickable:
+            self.app.toggle_tool_block(self.block_index)
 
 
 class HistoryPicker(ModalScreen[str | None]):
@@ -261,8 +274,17 @@ class ConversationApp(App[None]):
     }}
     #transcript {{
         width: 1fr;
+        height: auto;
         color: {TEXT};
         padding: 0 0 1 0;
+    }}
+    .block {{
+        width: 1fr;
+        height: auto;
+        margin-bottom: 1;
+    }}
+    .tool-block:hover {{
+        background: {SURFACE};
     }}
     #dock {{
         width: 1fr;
@@ -361,7 +383,7 @@ class ConversationApp(App[None]):
     }}
     """
 
-    BINDINGS = [("ctrl+c", "quit", "退出")]
+    BINDINGS = [("ctrl+c", "quit", "退出"), ("ctrl+o", "toggle_tools", "展开/收起工具输出")]
 
     def __init__(self, runtime: AgentRuntime, session: Session) -> None:
         super().__init__()
@@ -392,7 +414,7 @@ class ConversationApp(App[None]):
                         "直接在下面输入任务 · 以前的对话用 /resume 回去",
                         id="welcome-hint",
                     )
-            yield Static("", id="transcript")
+            yield Vertical(id="transcript")
         with Vertical(id="dock"):
             with Horizontal(id="activity"):
                 yield Static("", id="spinner")
@@ -650,13 +672,36 @@ class ConversationApp(App[None]):
     def _render(self) -> None:
         empty = not self.blocks
         scroll = self.query_one("#scroll", VerticalScroll)
-        # 用户往上翻看时不要把他拽回底部；贴着底部才跟随新内容。
         follow = scroll.scroll_y >= scroll.max_scroll_y - 2
         self.query_one("#welcome").display = empty
-        self.query_one("#transcript", Static).display = not empty
-        self.query_one("#transcript", Static).update(self._render_blocks())
+        transcript = self.query_one("#transcript", Vertical)
+        transcript.display = not empty
+        transcript.remove_children()
+        transcript.mount_all(
+            BlockView(
+                self._render_block(block),
+                index,
+                clickable=block.get("kind") == "tool" and not block.get("running"),
+            )
+            for index, block in enumerate(self.blocks)
+        )
         if follow:
-            scroll.scroll_end(animate=False)
+            self.call_after_refresh(scroll.scroll_end, animate=False)
+
+    def toggle_tool_block(self, index: int) -> None:
+        if 0 <= index < len(self.blocks):
+            block = self.blocks[index]
+            block["expanded"] = not block.get("expanded")
+            self._render()
+
+    def action_toggle_tools(self) -> None:
+        tools = [block for block in self.blocks if block.get("kind") == "tool"]
+        if not tools:
+            return
+        expand = not all(block.get("expanded") for block in tools)
+        for block in tools:
+            block["expanded"] = expand
+        self._render()
 
     def _render_blocks(self) -> str:
         if not self.blocks:
@@ -710,15 +755,19 @@ class ConversationApp(App[None]):
         if not result:
             return head
         color = RED if failed else FAINT
-        if name == "todo" and not failed:
+        expanded = bool(block.get("expanded"))
+        if name == "todo" and not failed and not expanded:
             result = result.splitlines()[0] if result else result
-        max_lines = 3 if failed else (2 if name in {"web_search", "search"} else 1)
+        max_lines = 40 if expanded else (3 if failed else (2 if name in {"web_search", "search"} else 1))
         body = "\n".join(
             f"    [{color}]└ {escape(line)}[/{color}]" if i == 0
             else f"      [{color}]{escape(line)}[/{color}]"
-            for i, line in enumerate(_truncate_result(result, max_lines=max_lines, max_chars=110))
+            for i, line in enumerate(
+                _truncate_result(result, max_lines=max_lines, max_chars=4000 if expanded else 110)
+            )
         )
-        return f"{head}\n{body}"
+        hint = "收起" if expanded else "展开"
+        return f"{head}  [{FAINT}]· 点击{hint}[/{FAINT}]\n{body}"
 
     def _refresh_meta(self) -> None:
         self.query_one("#model", Static).update(self._model_label())
